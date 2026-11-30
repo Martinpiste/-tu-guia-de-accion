@@ -2615,7 +2615,7 @@ P3.OM=OM;
 ;['nuevaP','editP','p3pfuse'].forEach(k=>{const o=A[k];if(o)A[k]=function(){S.tmp.pfTM=false;return o.apply(this,arguments)}});
 
 /* ===== v26: pantalla «Sincronización y versión» (estado de nube, actualización segura, verificación de integridad) ===== */
-window.APP_VERSION='v30';window.APP_SCHEMA=1;
+window.APP_VERSION='v31';window.APP_SCHEMA=1;
 const SY=(()=>{
 const VER=window.APP_VERSION,SCH=window.APP_SCHEMA;
 const num=v=>+(String(v||'').replace(/\D/g,''))||0;
@@ -2794,7 +2794,7 @@ const nrm=x=>String(x==null?'':x).normalize('NFD').replace(/[\u0300-\u036f]/g,''
 const GR=[['sin','Sin 1ª compra','#E8833A'],['act','Activos','#2E9E5B'],['tib','Tibios','#D9A21B'],['enf','Enfriándose','#C4622D'],['dor','Dormidos','#8A8795']];
 const GN=k=>(GR.find(g=>g[0]===k)||[])[1]||'',GC=k=>(GR.find(g=>g[0]===k)||[])[2]||'#888';
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-let PREV=null,BUSY=false,ERR='',NOTE='';
+let PREV=null,BUSY=false,ERR='',NOTE='',WARN=[],RUN=0;
 const sg=()=>{S.seg=S.seg||{last:'',log:[]};return S.seg};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const dnum=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?Date.UTC(+m[1],+m[2]-1,+m[3])/864e5:null};
@@ -2849,13 +2849,16 @@ function compute(files){const recs=[],dates=[];files.forEach(f=>{recs.push(...f.
  const date=dates.sort().pop()||iso(new Date());const ix=buildIdx();const seen=new Set();const items=[];const lv={};
  recs.forEach(r=>{const key=nrm(r.nombre);if(seen.has(key))return;seen.add(key);lv[r.niv]=(lv[r.niv]||0)+1;
   let m=ix.byN[key];if(m==null&&r.tel.length==10)m=ix.byP[r.tel];items.push({r,m:m==null?-1:m})});
- const nuevos=items.filter(o=>o.m<0),exist=items.filter(o=>o.m>=0);
+ const used=new Set(items.filter(o=>o.m>=0).map(o=>o.m)),subs=(a,b)=>{const A=toks(a),B=toks(b);if(A.length<2||B.length<2||A.length==B.length)return false;const[sm,bg]=A.length<B.length?[A,B]:[B,A];return sm.every(x=>bg.includes(x))};
+ const cand=new Map(),byEx=new Map();items.filter(o=>o.m<0).forEach(o=>{const c=[];S.people.forEach((p,i)=>{if(!used.has(i)&&subs(p.nombre,o.r.nombre))c.push(i)});cand.set(o,c);c.forEach(i=>byEx.set(i,(byEx.get(i)||0)+1))});
+ cand.forEach((c,o)=>{if(c.length==1&&byEx.get(c[0])==1){o.m=c[0];o.fuzzy=true}});
+ const nuevos=items.filter(o=>o.m<0),exist=items.filter(o=>o.m>=0),unidos=exist.filter(o=>o.fuzzy).map(o=>({n:o.r.nombre,e:S.people[o.m].nombre}));
  const activ=exist.filter(o=>{const p=S.people[o.m];return p.rep&&p.rep.imp==0&&o.r.imp>0});
  const sin=items.filter(o=>o.r.imp==0);
  const matched=new Set(exist.map(o=>o.m));
  const gone=[];S.people.forEach((p,i)=>{if(p.rep&&!p.rep.fuera&&lv[p.rep.niv]&&!matched.has(i))gone.push(i)});
  const sims=[];nuevos.forEach(o=>{const j=S.people.findIndex(p=>similar(p.nombre,o.r.nombre));if(j>=0)sims.push({n:o.r.nombre,e:S.people[j].nombre})});
- return{date,items,lv,nuevos,exist,activ,sin,gone,sims,total:items.length,dup:recs.length-items.length}}
+ return{date,items,lv,nuevos,exist,unidos,activ,sin,gone,sims,total:items.length,dup:recs.length-items.length}}
 /* ---- aplicar ---- */
 function backup(){const raw=localStorage.getItem(__NS);if(!raw)return true;const k=__NS+'_backup_'+Date.now();localStorage.setItem(k,raw);
  const ks=[];for(let i=0;i<localStorage.length;i++){const x=localStorage.key(i);if(x&&x.startsWith(__NS+'_backup_'))ks.push(x)}ks.sort();while(ks.length>3)localStorage.removeItem(ks.shift());return true}
@@ -2877,6 +2880,7 @@ const lvName=n=>n==1?'Nivel 1 · directos':'Nivel '+n;
 function upV(){const P=PREV;let h=`<button class="b t sm" data-a="cerrar">← Volver</button><h1>Subir reporte</h1>`;
  h+=`<div class="c"><b>Reporte «Días sin compra»</b><div class="m" style="margin:4px 0 10px">Del portal de Omnilife. Puedes elegir los archivos de los niveles 1, 2 y 3 juntos (CSV o Excel .xlsx). No se guarda nada hasta que confirmes.</div><label class="b" style="margin:0;cursor:pointer">${BUSY?'Leyendo archivos…':'Elegir archivos del reporte'}<input type="file" data-sgfile="1" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label></div>`;
  if(NOTE)h+=`<div class="m" style="margin:6px 0">${E(NOTE)}</div>`;
+ if(WARN.length)h+=`<div class="c" style="border-color:#D9A21B"><b>Ojo</b>${WARN.map(w=>`<div class="m">${E(w)}</div>`).join('')}<div class="m">Revisa abajo que estén los 3 niveles antes de confirmar.</div></div>`;
  if(ERR)h+=`<div class="c" style="border-color:var(--er,#c0392b)"><b>No se pudo leer</b><div class="m">${E(ERR)}</div></div>`;
  if(P){const lv=Object.keys(P.lv).sort().map(k=>`<div class="row"><span>${lvName(k)}</span><b>${P.lv[k]}</b></div>`).join('');
   h+=`<div class="c"><div class="row"><b>Esto encontré</b><span class="tag">${E(fdate(P.date))}</span></div><div style="margin:8px 0">${lv}<div class="row" style="border-top:1px solid var(--ln);margin-top:6px;padding-top:6px"><span>Total de personas</span><b>${P.total}</b></div></div>
@@ -2886,6 +2890,7 @@ function upV(){const P=PREV;let h=`<button class="b t sm" data-a="cerrar">← Vo
   <div class="row"><span>Siguen sin primera compra</span><b>${P.sin.length}</b></div>
   ${P.gone.length?`<div class="row"><span>Ya no aparecen en el reporte</span><b>${P.gone.length}</b></div>`:''}</div>`;
   if(P.activ.length)h+=`<div class="c"><b>Se activaron</b>${P.activ.slice(0,12).map(o=>`<div class="m">${E(o.r.nombre)} · $${o.r.imp.toFixed(2)}</div>`).join('')}</div>`;
+  if(P.unidos.length)h+=`<div class="c"><b>Se unirán con personas que ya tenías</b><div class="m">Tu nombre está más corto que el del reporte; no se duplican.</div>${P.unidos.slice(0,12).map(s=>`<div class="m">${E(s.n)} = ${E(s.e)}</div>`).join('')}</div>`;
   if(P.sims.length)h+=`<div class="c"><b>Revisa: nombres parecidos</b><div class="m">Se darán de alta como personas nuevas. Si son la misma, únelas después en «Revisar posibles duplicados».</div>${P.sims.slice(0,8).map(s=>`<div class="m">${E(s.n)} ≈ ${E(s.e)}</div>`).join('')}</div>`;
   if(P.dup)h+=`<div class="m" style="margin:6px 0">${P.dup} fila(s) repetida(s) se ignoraron.</div>`;
   h+=`<div class="row2"><button class="b t" style="flex:1;margin:0" data-a="segNo">Cancelar</button><button class="b" style="flex:1;margin:0" data-a="segOk">Confirmar e importar</button></div><div class="m" style="margin-top:8px">Antes de importar se guarda un respaldo automático en este teléfono.</div>`}
@@ -2976,7 +2981,7 @@ function resetPlans(){try{backup()}catch(e){return false}
  if(S.cy&&Array.isArray(S.cy.items))S.cy.items.forEach(it=>{if(it&&typeof it==='object'){if(it.data)it.data={res:{},acts:{},g:{}};it.done=0;it.pct=0;delete it.last;if(it.status==='completado')it.status=it.id===S.cy.active?'activo':'pausado';delete it.end}});
  const s=sg();s.resets=(s.resets||[]).concat([{d:today(),at:Date.now()}]).slice(-10);return true}
 /* ---- handlers ---- */
-Object.assign(A,{segOpen(){S.v=sV;S.tmp.sg=S.tmp.sg||{}},segUp(){PREV=null;ERR='';NOTE='';S.v=upV},segNo(){PREV=null;ERR='';S.v=sg().last&&lista().length?sV:null},
+Object.assign(A,{segOpen(){S.v=sV;S.tmp.sg=S.tmp.sg||{}},segUp(){PREV=null;ERR='';NOTE='';WARN=[];RUN++;S.v=upV},segNo(){PREV=null;ERR='';S.v=sg().last&&lista().length?sV:null},
  segOk(){if(!PREV)return;const r=apply(PREV);if(!r.ok){ERR=r.msg;return}PREV=null;ERR='';S.v=sV;S.tmp.sg={};toast('Listo: '+r.n+' personas nuevas, '+r.u+' actualizadas.')},
  segClr(){S.tmp.sg={}},segMas(){const t=S.tmp.sg=S.tmp.sg||{};t.m=(t.m||30)+30},
  segF(e,v){S.tmp.sg={s:v};S.v=sV},
@@ -2997,16 +3002,16 @@ Object.assign(A,{segOpen(){S.v=sV;S.tmp.sg=S.tmp.sg||{}},segUp(){PREV=null;ERR='
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.sgm!=null&&S.tmp.sgm)S.tmp.sgm.txt=t.value});
 document.addEventListener('change',async e=>{const t=e.target;if(t.dataset&&t.dataset.sgf){const g=S.tmp.sg=S.tmp.sg||{};g[t.dataset.sgf]=t.value;g.m=30;render();return}
  if(t.dataset&&t.dataset.sgfile){const fs=[...(t.files||[])];if(!fs.length){NOTE='No se seleccionó ningún archivo.';S.v=upV;render();return}
-  NOTE='Recibí '+fs.length+' archivo'+(fs.length>1?'s':'')+': '+fs.map(f=>f.name).join(', ');ERR='';PREV=null;
-  let bufs;try{bufs=await Promise.all(fs.map(rb))}catch(x){ERR=x&&x.message||'No pude leer los archivos';BUSY=false;S.v=upV;render();return}
+  const my=++RUN;NOTE='Recibí '+fs.length+' archivo'+(fs.length>1?'s':'')+': '+fs.map(f=>f.name).join(', ');ERR='';WARN=[];PREV=null;
+  let bufs;try{bufs=await Promise.all(fs.map(rb))}catch(x){if(my!==RUN)return;ERR=x&&x.message||'No pude leer los archivos';BUSY=false;S.v=upV;render();return}
+  if(my!==RUN)return;try{t.value=''}catch(x){}
   BUSY=true;S.v=upV;render();
-  try{const res=[];for(let k=0;k<fs.length;k++){try{res.push(await readFile(fs[k].name||'',bufs[k]))}catch(x){throw new Error((fs.length>1?fs[k].name+': ':'')+(x&&x.message||'archivo no válido'))}}PREV=compute(res);if(!PREV.total)throw new Error('No encontré personas en los archivos.')}
-  catch(x){PREV=null;ERR=x&&x.message||'archivo no válido'}BUSY=false;S.v=upV;render()}});
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.sgm!=null&&S.tmp.sgm)S.tmp.sgm.txt=t.value});
-document.addEventListener('change',async e=>{const t=e.target;if(t.dataset&&t.dataset.sgf){const g=S.tmp.sg=S.tmp.sg||{};g[t.dataset.sgf]=t.value;g.m=30;render();return}
- if(t.dataset&&t.dataset.sgfile){const fs=[...t.files];t.value='';if(!fs.length)return;BUSY=true;ERR='';PREV=null;render();
-  try{const res=[];for(const f of fs){try{res.push(await readFile(f))}catch(x){throw new Error((fs.length>1?f.name+': ':'')+(x&&x.message||'archivo no válido'))}}PREV=compute(res);if(!PREV.total)throw new Error('No encontré personas en los archivos.')}
-  catch(x){PREV=null;ERR=x&&x.message||'archivo no válido'}BUSY=false;S.v=upV;render()}});
+  try{const res=[];for(let k=0;k<fs.length;k++){const nm=fs[k].name||'archivo';
+    if(!bufs[k]||bufs[k].byteLength===0){WARN.push(nm+': llegó vacío (si está en iCloud, ábrelo primero en Archivos para que se descargue y vuelve a elegirlo).');continue}
+    try{const r=await readFile(nm,bufs[k]);if(!r.recs.length){WARN.push(nm+': no trae personas.');continue}res.push(r)}catch(x){WARN.push(nm+': '+(x&&x.message||'archivo no válido'))}}
+   if(my!==RUN)return;if(!res.length)throw new Error('No pude leer ningún archivo.');PREV=compute(res)}
+  catch(x){if(my!==RUN)return;PREV=null;ERR=x&&x.message||'archivo no válido'}
+  if(my!==RUN)return;BUSY=false;S.v=upV;render()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.sgq!=null){const g=S.tmp.sg=S.tmp.sg||{};g.q=t.value;g.m=30;render();const n=document.querySelector('[data-sgq]');if(n){n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(x){}}}});
 /* ---- entradas: Inicio y Personas ---- */
 function card(){return''}
